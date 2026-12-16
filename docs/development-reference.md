@@ -118,6 +118,8 @@ result;
 - **`src/boxyard/cmds/`** - Command implementations (init, new_box, sync_box, etc.)
 - **`src/boxyard/_remote_index.py`** - Remote-index caching
 - **`src/boxyard/_tombstones.py`** - Tombstone tracking for delete propagation
+- **`src/boxyard/_fingerprint.py`** - Local tree fingerprints: rclone-enumerated digest of a part under its exclude file, plus the `<part>.base.json` baseline sidecar (`local_tree_differs`, `verify_then_bless`) that tells whether the local tree changed since the last sync
+- **`src/boxyard/_remote_identity.py`** - Machine-local sidecars beside each sync record: `<part>.remote.json` remembers the md5/ULID of the remote record this machine last agreed with (lets `multi-sync --skip-unchanged[-meta]` prove a box unchanged from one hashed listing), and `<part>.inflight.json` marks a push this machine started so an interrupted push can be resumed safely
 - **`src/boxyard/_ownership.py`** - Single-writer ownership gate: `may_push`,
   `owner_gate`, `require_machine_name`, `OwnershipRefused`, and the shared
   write-denied message/hint used by sync, multi-sync and doctor

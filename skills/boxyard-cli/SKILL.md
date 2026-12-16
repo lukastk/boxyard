@@ -19,9 +19,10 @@ resolve from this skill directory; no source checkout is required.
   `convert --dry-run` may run without confirmation.
 - **Boxyard owns the top level of `~/dev`: never create a folder there manually.**
   All creation at that level must go through Boxyard. Find the existing box or, with
-  approval, use `boxyard new`; never use `mkdir`, `git clone`, or `git worktree` with
-  a destination directly under `~/dev`. Creating directories inside an existing box's
-  DATA is normal project work. Put non-box scratch outside managed roots. Keep generated
+  approval, use `boxyard new` (`boxyard new --git-clone URL` to clone a repo as a
+  box); never use `mkdir`, `git clone`, or `git worktree` with a destination directly
+  under `~/dev`. Creating directories inside an existing box's DATA is normal project
+  work. Put non-box scratch outside managed roots. Keep generated
   data, even large outputs, **inside its related box**. Use sync excludes, not sibling
   folders, to avoid uploading it.
 - **Resolve identity and placement, don't guess.** Both timestamp format and subid
@@ -67,6 +68,8 @@ boxyard which --path /some/path --json
 boxyard list --output-format json
 boxyard list --show-status --show-checkout
 boxyard list --group-filter 'work AND NOT archived'
+boxyard tree
+boxyard list-groups --all
 boxyard checkout-roots
 boxyard path --box INDEX_NAME
 boxyard path --box INDEX_NAME --path-option conf
@@ -81,8 +84,8 @@ boxyard doctor --no-remote
 - Select explicitly with `--box INDEX_NAME` or `--box-id BOX_ID`; `--box-name NAME`
   often means contains matching. `--pick-first` on `path` is only for acceptable
   ambiguity. Bare selection uses the cwd box across configured roots, then an
-  fzf picker; `delete`, `rename`, `copy`, `force-push`, and `sync-name` require an
-  explicit selector.
+  fzf picker; `delete`, `rename`, `copy`, `force-push`, `sync-name`, and `relocate`
+  require an explicit selector.
 - **Run `doctor` when state looks inconsistent**, rather than improvising repairs.
   It is read-only (exit 0 healthy / 1 findings); default includes remote checks,
   `--no-remote` is offline. Follow hints only after approval for state changes.
