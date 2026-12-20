@@ -1,5 +1,18 @@
 ## [Unreleased]
 
+### 🐛 Boxes deleted on another machine stayed registered forever
+
+- **`sync-missing-meta` now drops the registration of a box that was deleted on
+  another machine** ([#20](https://github.com/lukastk/boxyard/issues/20)). It
+  previously fetched new boxmetas and adopted renames but never looked at
+  tombstones, so a deleted box stayed in `boxyard list` on every other machine
+  until someone ran `boxyard delete` there. A registration is dropped only when
+  the box is tombstoned, its remote boxmeta is gone, and this machine has no
+  files for it. If it may still have files, the registration is kept and a
+  warning names the box, its checkout state and its path. Only local
+  bookkeeping is removed: the remote, the tombstone and local `sync_backups`
+  are untouched.
+
 ### 🐛 A silently swallowed purge leaked 116.4 GiB onto the remote
 
 `sync_helper` writes every file a sync is about to overwrite or delete into

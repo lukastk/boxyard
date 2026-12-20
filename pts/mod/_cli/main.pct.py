@@ -736,7 +736,9 @@ def cli_sync_missing_meta(
     soft_interruption_enabled: bool = Option(True, help="Enable soft interruption."),
 ):
     """
-    Syncs boxmeta on remote storage locations not yet present locally.
+    Brings this machine's catalog of boxes in step with the remote storage locations.
+
+    Fetches boxmetas not yet present locally, adopts renames, and drops the registration of a box that was deleted on another machine if this machine has no files for it. If it may still have files, the registration is kept and a warning is printed.
     """
     import asyncio
     from boxyard.cmds import sync_missing_boxmetas

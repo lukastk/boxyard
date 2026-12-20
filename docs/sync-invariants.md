@@ -78,6 +78,18 @@ changing behaviour.
   remote no longer has when the remote's name is also registered here and the
   stale one holds no DATA (checkout EXCLUDED or MISSING). Never `delete` a
   stale name: that tombstones the id, i.e. the live box, fleet-wide.
+- **Boxes deleted elsewhere**: `sync-missing-meta` drops a local registration
+  only when the id is tombstoned AND the remote has no boxmeta for it AND the
+  checkout is EXCLUDED with nothing on disk for the id under any available
+  root. The last condition is checked under the box's sync lock. An absent
+  boxmeta without a tombstone is not a deletion (the box may never have been
+  pushed); a tombstone beside a boxmeta is an unfinished delete. Any other
+  checkout state keeps the registration and warns, because the files may be the
+  only remaining copy. The drop is local: it never writes to the remote, never
+  rewrites the tombstone, and leaves `sync_backups` alone. Tombstones are read
+  with one bulk listing, made only when a local id is absent from the remote; a
+  failed listing raises before anything is dropped. Do not use `delete_box`
+  here: it also removes DATA and backups and purges remote paths.
 ## Storage, policies, placement, and permissions
 
 - **Storage format (v0.7.0+)**: a box's DATA is either a plain rclone tree

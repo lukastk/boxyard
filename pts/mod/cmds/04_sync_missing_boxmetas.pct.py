@@ -57,6 +57,11 @@ async def sync_missing_boxmetas(
     ],
 ]:
     """
+    Bring this machine's catalog of boxes in step with the remote.
+
+    Fetches boxmetas not registered here, adopts remote renames, drops stale
+    duplicate names, and drops registrations of boxes deleted on another machine
+    when this machine has no files for them.
     """
     ...
 
@@ -185,6 +190,40 @@ for sl_name, sl_config in config.storage_locations.items():
     _remote_by_id = _index_names_by_box_id(_ls_remote)
     _local_by_id = _index_names_by_box_id(_ls_local)
 
+    # A box that was DELETED elsewhere: registered here, with no boxmeta on the
+    # remote AND a tombstone for its id. Both are required. Absence alone is no
+    # evidence of a deletion (the box may never have been pushed), and
+    # `delete_box` writes the tombstone before it purges the remote, so a
+    # tombstone beside a remaining boxmeta is a delete that has not finished.
+    #
+    # One bulk listing answers for every box, and it is made only when some
+    # local id is missing from the remote: this runs every few minutes on every
+    # machine. It raises if the remote cannot be listed, and it comes before
+    # every local change for this storage location, so a failure drops nothing.
+    _absent_from_remote = sorted(
+        (_box_id, _index_name)
+        for _box_id, _local_names in _local_by_id.items()
+        if _box_id not in _remote_by_id
+        for _index_name in _local_names
+        if box_index_names is None or _index_name in box_index_names
+    )
+    if _absent_from_remote:
+        from boxyard._local_registration import drop_tombstoned_registration
+        from boxyard._models import refresh_boxyard_meta as _refresh
+        from boxyard._tombstones import list_tombstoned_box_ids
+
+        _tombstoned_ids = await list_tombstoned_box_ids(config, sl_name)
+        _dropped_any = False
+        for _box_id, _index_name in _absent_from_remote:
+            if _box_id in _tombstoned_ids:
+                _dropped_any |= await drop_tombstoned_registration(
+                    config, sl_name, _index_name, verbose=verbose
+                )
+        if _dropped_any:
+            # Now rather than only at the end: an interruption or a failure
+            # further down must not leave the cache listing dropped boxes.
+            _refresh(config)
+
     # A box that was RENAMED elsewhere: the same id, under a different name.
     # The remote is authoritative for names, so adopt it -- exactly what
     # `boxyard sync-name --direction to_local` does.
@@ -234,9 +273,8 @@ for sl_name, sl_config in config.storage_locations.items():
     # "unreachable" there. The placement record is keyed by box id and belongs
     # to the live registration: never touched.
     if _stale_twins:
-        import shutil
         from boxyard._checkout import get_box_checkout_status, LocalCheckoutState
-        from boxyard._sync_policy import check_record_path
+        from boxyard._local_registration import remove_registration_dirs
         from boxyard._utils.locking import BoxyardLockManager
 
         for _stale_index_name, _remote_index_name in _stale_twins:
@@ -260,13 +298,7 @@ for sl_name, sl_config in config.storage_locations.items():
                     f"holds this box as '{_remote_index_name}', which is also "
                     f"registered here, and no DATA exists here under the old name."
                 )
-            for _p in (
-                _stale_meta.get_local_path(config),
-                _stale_meta.get_local_sync_record_path(config, BoxPart.DATA).parent,
-                check_record_path(config, _stale_index_name, BoxPart.DATA).parent,
-            ):
-                if _p.is_dir():
-                    shutil.rmtree(_p)
+            remove_registration_dirs(config, _stale_meta)
             _lock = BoxyardLockManager(config.boxyard_data_path).box_sync_lock_path(
                 _stale_index_name
             )
