@@ -69,7 +69,11 @@ changing behaviour.
   Commands: `claim`, `release`, `owner`, and `discard-local`; enforcement is
   `may_push()` plus `owner_gate()`, and refusal raises `OwnershipRefused`.
   `delete` of a box the remote already holds a tombstone for skips the gate
-  (v0.8.5): it removes a ghost, not the shared copy. Config `known_machines`
+  (v0.8.5): it removes a ghost, not the shared copy. The tombstone alone does not
+  make a ghost: it is written before the purge, so while the remote still holds
+  the box's directory the delete is unfinished, the gate applies, and `delete`
+  purges it. A tombstoned box may be deleted with a MISSING checkout, the state
+  a failed delete leaves; a live one may not. Config `known_machines`
   (v0.8.6, rendered by myrig from its `machines` table) lists every name that
   may own a box; with it `doctor`'s `stale-owner` is exact, without it the
   check guesses from owner counts. `machine_name` must be in the list.

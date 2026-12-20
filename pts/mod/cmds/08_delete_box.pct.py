@@ -101,12 +101,6 @@ if _checkout_status.state == LocalCheckoutState.UNAVAILABLE:
         f"'{_checkout_status.checkout_root}' is unavailable; refusing to confuse "
         "an unreachable copy with an absent one."
     )
-if _checkout_status.state in (LocalCheckoutState.MISSING, LocalCheckoutState.RELOCATING):
-    raise RuntimeError(
-        f"Cannot delete '{box_index_name}': checkout state is {_checkout_status.state.value}. "
-        "Recover the local state first (`boxyard doctor --no-remote`)."
-    )
-
 from boxyard.config import StorageType
 
 _sl_is_remote = (
@@ -130,13 +124,41 @@ _already_tombstoned = _sl_is_remote and await is_tombstoned(
     BoxMeta.extract_box_id(box_index_name),
 )
 
+# A MISSING checkout normally means something unexplained happened to the files,
+# so deleting the box waits for a human. Once the box is tombstoned the deletion
+# has already been decided, and MISSING is the state a delete leaves when it
+# removed the local DATA and then failed on the remote: refusing it here would
+# make that delete impossible to retry.
+if _checkout_status.state == LocalCheckoutState.RELOCATING or (
+    _checkout_status.state == LocalCheckoutState.MISSING and not _already_tombstoned
+):
+    raise RuntimeError(
+        f"Cannot delete '{box_index_name}': checkout state is {_checkout_status.state.value}. "
+        "Recover the local state first (`boxyard doctor --no-remote`)."
+    )
+
+# A tombstone alone does not prove the shared copy is gone: it is written BEFORE
+# the purge, so a delete whose purge failed leaves both. That box is not a ghost
+# yet. Deleting it here destroys shared data, so the owner gate applies, and the
+# purge below finishes what the interrupted delete started.
+_remote_copy_exists = False
+if _already_tombstoned:
+    from boxyard._utils import rclone_path_exists
+
+    _remote_copy_exists, _ = await rclone_path_exists(
+        config.rclone_config_path,
+        source=box_meta.storage_location,
+        source_path=box_meta.get_remote_path(config),
+    )
+_is_ghost = _already_tombstoned and not _remote_copy_exists
+
 # Ownership is checked BEFORE and INDEPENDENTLY of any force/safety flag. A
 # `--force` that also bypassed ownership would leave the remote holding this
 # machine's data while `boxmeta.toml` still names another machine as the owner
 # -- a lie in shared state, which is worse than a refusal.
 # `delete` purges the REMOTE and writes a tombstone keyed by box id, so it
 # takes the box away from every machine, not just this one.
-if not _already_tombstoned:
+if not _is_ghost:
     owner_gate(
         config,
         BoxMeta.load(config, box_meta.storage_location, box_index_name),
@@ -203,10 +225,8 @@ try:
         ) from e
 
     # Create tombstone BEFORE deleting remote (so other machines can see it).
-    # Not when the box is already tombstoned: the machine that deleted it
-    # wrote the tombstone and purged the remote, and this delete is only
-    # removing the ghost left here -- rewriting the tombstone would put THIS
-    # machine's name on a deletion it did not make.
+    # Not when the box is already tombstoned: rewriting the tombstone would put
+    # THIS machine's name and time on a deletion that was already made.
     if _sl_is_remote and not _already_tombstoned:
         await create_tombstone(
             config=config,
@@ -215,6 +235,9 @@ try:
             last_known_name=box_meta.name,
         )
 
+    # Not gated on the tombstone: a retry after a failed purge finds its own
+    # tombstone and must still purge. Only a ghost has nothing here to delete.
+    if _sl_is_remote and not _is_ghost:
         # Delete remote box. `_absent_ok` because a box that was never pushed
         # has no remote directory, and that is an ordinary delete, not a
         # failure. Anything else RAISES -- which is what the comment further

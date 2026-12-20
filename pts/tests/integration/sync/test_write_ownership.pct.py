@@ -1113,6 +1113,72 @@ def test_deleting_a_live_box_another_machine_owns_is_still_refused():
     assert fleet.index_name in get_boxyard_meta(get_config(fleet.cp2)).by_index_name
 
 
+# %% [markdown]
+# The tombstone is written before the remote purge, so a delete whose purge
+# fails leaves a tombstone beside the data. Running the delete again must finish
+# the purge, and until it has, the box is still shared data under its gate.
+
+# %%
+#|export
+def _delete_with_failing_purge(fleet, monkeypatch):
+    import boxyard._utils as utils_mod
+    from boxyard._utils.rclone import RcloneFailed
+
+    async def _unreachable(*args, **kwargs):
+        raise RcloneFailed(["purge"], 1, "", "unreachable")
+
+    with monkeypatch.context() as m:
+        m.setattr(utils_mod, "rclone_purge_absent_ok", _unreachable)
+        with pytest.raises(RcloneFailed):
+            run(delete_box(config_path=fleet.cp1, box_index_name=fleet.index_name))
+
+
+@pytest.mark.integration
+def test_retrying_an_interrupted_delete_purges_the_remote(monkeypatch):
+    from boxyard._tombstones import get_tombstone_path
+
+    fleet = Fleet(include_on_m2=False)
+    store = fleet.remote_root / "boxyard"
+    tombstone = store / get_tombstone_path(BoxMeta.extract_box_id(fleet.index_name))
+    _delete_with_failing_purge(fleet, monkeypatch)
+    assert fleet.remote_data.exists()
+    first_tombstone = tombstone.read_text()
+
+    # The first attempt already removed the local DATA of this included box, so
+    # its checkout reads MISSING. The retry works from there with no repair.
+    assert not fleet.data_path(fleet.cp1).exists()
+    run(delete_box(config_path=fleet.cp1, box_index_name=fleet.index_name))
+
+    assert not (store / "boxes" / fleet.index_name).exists()
+    assert not (store / "sync_records" / fleet.index_name).exists()
+    assert fleet.index_name not in get_boxyard_meta(get_config(fleet.cp1)).by_index_name
+    assert tombstone.read_text() == first_tombstone
+
+
+@pytest.mark.integration
+def test_a_missing_checkout_of_a_live_box_still_refuses_delete():
+    """Only a tombstone makes MISSING deletable; otherwise a human looks first."""
+    import shutil
+
+    fleet = Fleet()
+    shutil.rmtree(fleet.data_path(fleet.cp1))
+    with pytest.raises(RuntimeError, match="checkout state is missing"):
+        run(delete_box(config_path=fleet.cp1, box_index_name=fleet.index_name))
+    assert fleet.remote_data.exists()
+
+
+@pytest.mark.integration
+def test_a_non_owner_cannot_finish_an_interrupted_delete(monkeypatch):
+    fleet = Fleet(include_on_m2=True)
+    _delete_with_failing_purge(fleet, monkeypatch)
+
+    with pytest.raises(OwnershipRefused, match="test-machine-1"):
+        run(delete_box(config_path=fleet.cp2, box_index_name=fleet.index_name))
+
+    assert fleet.remote_data.exists()
+    assert fleet.index_name in get_boxyard_meta(get_config(fleet.cp2)).by_index_name
+
+
 # ============================================================================
 # A4 — `known_machines` makes stale-owner exact
 # ============================================================================

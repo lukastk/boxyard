@@ -13,6 +13,17 @@
   bookkeeping is removed: the remote, the tombstone and local `sync_backups`
   are untouched.
 
+### 🐛 Retrying an interrupted `delete` left the box's data on the remote
+
+- **`delete` now finishes a delete that failed part-way.** The tombstone is
+  written before the remote is purged. If the purge failed, running `delete`
+  again found that tombstone, took the box for one already gone, and removed the
+  registration without purging, so the data stayed on the remote with nothing
+  pointing at it. If the box had been checked out, the retry was refused instead,
+  because the first attempt had already removed the local files. `delete` now
+  checks whether the remote directory still exists: if it does, the purge runs
+  again (and only the write owner may run it), and the original tombstone is kept.
+
 ### 🐛 A silently swallowed purge leaked 116.4 GiB onto the remote
 
 `sync_helper` writes every file a sync is about to overwrite or delete into
