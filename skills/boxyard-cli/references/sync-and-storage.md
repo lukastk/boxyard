@@ -44,7 +44,7 @@ boxyard multi-sync --due-only              # only boxes whose DATA cadence is du
 boxyard multi-sync --skip-unchanged-meta   # META-only proof, for a --sync-choices meta pass
 boxyard multi-sync --skip-unchanged        # prove all requested parts and dependencies unchanged (plain DATA too)
 boxyard sync --box-name NAME --sync-children   # also sync every descendant box afterwards
-boxyard sync-missing-meta
+boxyard sync-missing-meta                 # fetch new boxmetas, adopt remote renames, drop registrations of boxes deleted elsewhere (only when no local files remain)
 boxyard box-status --box-name NAME
 boxyard yard-status
 ```

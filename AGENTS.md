@@ -42,8 +42,10 @@ PyPI releases use `dev_scripts/publish-new` and the tag-triggered workflow;
 - **Ownership:** DATA/CONF pushes use `may_push`/`owner_gate`; refusal raises
   `OwnershipRefused`. `write_owner is None` is unrestricted, not denied.
   Compare with configured `config.machine_name`, never a hostname; when configured,
-  `known_machines` must contain it. Deleting an already remotely tombstoned ghost
-  skips the gate, not normal deletion.
+  `known_machines` must contain it. A tombstoned box is a ghost only once its
+  remote directory is gone; deleting a ghost skips the gate. A tombstone beside a
+  remaining remote directory is an unfinished delete: the gate applies and
+  `delete` re-purges. A MISSING checkout is deletable only once tombstoned.
 - **Storage/placement:** `BoxMeta.storage_format` records what a box HAS, stamped
   by `new`; only `boxyard convert` changes it, with verified byte-identical restore
   before removing the old copy. META/CONF remain plain. Package rclone default is

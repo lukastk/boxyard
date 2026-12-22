@@ -159,6 +159,8 @@ boxyard delete --box-name NAME
 boxyard delete --box-name NAME --force   # needed when the box has children
 ```
 
+A delete interrupted after its tombstone was written is finished by re-running `boxyard delete` (the owner gate applies): it re-purges the remote copy and keeps the original tombstone.
+
 Destructive force push:
 
 ```bash
