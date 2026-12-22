@@ -137,3 +137,6 @@ async def include_box(
             f"To work on it here, take it over with "
             f"`boxyard claim --steal -r '{box_index_name}'`."
         )
+    from boxyard._checkout_manifest import publish_after_command
+    
+    publish_after_command(config.config_path, box_meta.storage_location)

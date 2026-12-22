@@ -1,5 +1,22 @@
 ## [Unreleased]
 
+### ✨ `boxyard list` shows where every box is checked out, on every machine
+
+- **Each machine publishes its checkouts to the remote**
+  ([#21](https://github.com/lukastk/boxyard/issues/21)) as
+  `{store_path}/machines/{machine_name}.json`. It publishes after `new`,
+  `include`, `exclude`, `relocate`, `rename`, `delete` and `discard-local`, and
+  every `sync-missing-meta` pass re-publishes it if it is out of date. Only the
+  named machine writes its manifest, so no ownership is needed. A failed
+  publish warns and never undoes the command.
+- **`sync-missing-meta` fetches every machine's manifest** into
+  `~/.boxyard/machine_manifests/`, with one `rclone sync` per storage location.
+- **`boxyard list --output-format json` gains `checked_out_on` and
+  `checkouts`** on every box. This machine's entry is read live from its
+  placements; other machines' entries carry `published_at_utc`.
+- **New doctor check `checkout-manifest`**: this machine's manifest is out of
+  date, or a manifest names a machine outside `known_machines`.
+
 ### 🐛 Boxes deleted on another machine stayed registered forever
 
 - **`sync-missing-meta` now drops the registration of a box that was deleted on

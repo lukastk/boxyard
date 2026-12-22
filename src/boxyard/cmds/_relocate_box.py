@@ -55,4 +55,7 @@ def relocate_box(
                 adopt_existing=adopt_existing,
                 phase_hook=_phase_hook,
             )
+    from boxyard._checkout_manifest import publish_after_command
+    
+    publish_after_command(config.config_path, box_meta.storage_location)
     return result;

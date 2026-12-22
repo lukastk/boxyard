@@ -94,6 +94,10 @@
 #     failure went unreported grew one remote to 1,186 orphaned directories and
 #     116.4 GiB before anybody noticed. Local and remote are separate names
 #     because only the remote half is skippable, like stale-meta-mirror.
+# 31. **checkout-manifest** — this machine's published checkout manifest (as
+#     last fetched or published) disagrees with its placements, so other
+#     machines see stale checkouts; or a cached manifest names a machine that
+#     is not in `known_machines`. Reads the local cache only.
 #
 # Doctor never mutates or auto-fixes anything.
 
@@ -153,6 +157,7 @@ DOCTOR_CHECK_NAMES = [
     "orphaned-snapshot",
     "orphaned-sync-backups",
     "orphaned-remote-sync-backups",
+    "checkout-manifest",
 ]
 
 # %% [markdown]
@@ -980,6 +985,16 @@ if config.local_store_path.is_dir():
                 "unknown-storage-location",
                 f"Local store contains '{entry.name}' but no such storage location is configured",
                 "Left over from a removed or renamed storage location; delete the directory, or re-add the storage location to the config.",
+                path=entry,
+            )
+
+if config.machine_manifests_path.is_dir():
+    for entry in sorted(config.machine_manifests_path.iterdir(), key=lambda p: p.name):
+        if entry.is_dir() and entry.name not in config.storage_locations:
+            _add_finding(
+                "unknown-storage-location",
+                f"Checkout manifest cache '{entry}' matches no configured storage location",
+                "Left over from a removed or renamed storage location; delete the directory.",
                 path=entry,
             )
 
@@ -2191,6 +2206,87 @@ for bm in box_metas:
         index_name=bm.index_name,
         storage_location=bm.storage_location,
     )
+
+# %% [markdown]
+# ## Check: `checkout-manifest`
+#
+# Each machine publishes `{store_path}/machines/{machine_name}.json`, the list
+# of boxes it has checked out, so `boxyard list` elsewhere can say where every
+# box is (see `_checkout_manifest`). Two things can be wrong with it:
+#
+# - **This machine's manifest is out of date.** Its copy in the local cache
+#   (the last one published or fetched) differs from what its placements say
+#   now, or there is none. A publish after a command failed, or the remote copy
+#   was lost, and no `sync-missing-meta` pass has repaired it yet. Until one
+#   does, other machines see this machine's old checkouts.
+# - **A manifest names a machine outside `known_machines`.** Most likely a
+#   retired machine, whose stale checkouts every other machine's `list` now
+#   ignores. Doctor never deletes it: the file is removed by hand on the
+#   remote, and the next pass drops it from every cache.
+#
+# Local only: it reads the cache the last pass fetched, so it works offline,
+# and it says nothing when `machine_name` is unset (`machine-name-unset` does).
+
+# %%
+#|export
+from boxyard._checkout_manifest import (
+    build_entries as _cm_build_entries,
+    cached_machine_names as _cm_cached_machine_names,
+    manifest_storage_locations as _cm_storage_locations,
+    own_cached_entries as _cm_own_cached_entries,
+    remote_manifest_path as _cm_remote_manifest_path,
+)
+
+if config.machine_name is not None:
+    for _cm_sl in _cm_storage_locations(config):
+        if not (config.local_store_path / _cm_sl).is_dir():
+            continue  # nothing registered here for it, so nothing published
+        try:
+            _cm_live, _ = _cm_build_entries(config, _cm_sl)
+        except Exception as e:
+            # A box that cannot be loaded is `broken-registration`'s finding;
+            # say why this check could not run rather than crash doctor.
+            _add_finding(
+                "checkout-manifest",
+                f"Could not build this machine's checkout manifest for '{_cm_sl}': {e}",
+                "Fix the findings of the other checks first, then re-run doctor.",
+                storage_location=_cm_sl,
+            )
+            continue
+        _cm_published = _cm_own_cached_entries(config, _cm_sl)
+        _cm_live_payload = [e.model_dump(mode="json") for e in _cm_live]
+        if _cm_published != _cm_live_payload:
+            _cm_what = (
+                "has not been published (or fetched) here"
+                if _cm_published is None
+                else "differs from this machine's checkouts"
+            )
+            _add_finding(
+                "checkout-manifest",
+                f"This machine's checkout manifest on '{_cm_sl}' {_cm_what}, so "
+                f"other machines' `boxyard list` shows its old checkouts",
+                "A publish after an include/exclude/rename failed, or no pass has "
+                "run since. Run `boxyard sync-missing-meta`, which publishes it "
+                "and prints the rclone error if it fails again.",
+                storage_location=_cm_sl,
+            )
+        if config.known_machines is not None:
+            for _cm_machine in _cm_cached_machine_names(config, _cm_sl):
+                if _cm_machine in config.known_machines:
+                    continue
+                _cm_remote = _cm_remote_manifest_path(config, _cm_sl, _cm_machine)
+                _add_finding(
+                    "checkout-manifest",
+                    f"Storage location '{_cm_sl}' holds a checkout manifest for "
+                    f"'{_cm_machine}', which is not in known_machines",
+                    f"`boxyard list` ignores it. If '{_cm_machine}' is retired, "
+                    f"delete it by hand: `rclone deletefile --config "
+                    f"'{config.rclone_config_path}' '{_cm_sl}:{_cm_remote}'`; the "
+                    f"next `sync-missing-meta` pass drops it from every cache. If "
+                    f"it is a real machine, add it to known_machines.",
+                    storage_location=_cm_sl,
+                    machine=_cm_machine,
+                )
 
 # %% [markdown]
 # ## Fingerprint baseline coverage — a gauge, not a check

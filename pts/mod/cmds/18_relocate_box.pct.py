@@ -84,6 +84,19 @@ with lock_manager.box_sync_lock(box_index_name):
             phase_hook=_phase_hook,
         )
 
+# %% [markdown]
+# Publish this machine's checkout manifest, so other machines see the change
+# on their next read instead of after this machine's next pass. Only a
+# committed relocation gets here; an interrupted one is published by the next
+# pass, which lists it as relocating. A failed
+# publish only warns: the command itself has succeeded.
+
+# %%
+#|export
+from boxyard._checkout_manifest import publish_after_command
+
+publish_after_command(config.config_path, box_meta.storage_location)
+
 # %%
 #|func_return
 result;

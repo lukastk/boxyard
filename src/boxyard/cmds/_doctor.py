@@ -41,6 +41,7 @@ DOCTOR_CHECK_NAMES = [
     "orphaned-snapshot",
     "orphaned-sync-backups",
     "orphaned-remote-sync-backups",
+    "checkout-manifest",
 ]
 
 # Subid format used by boxes created before the current config conventions.
@@ -616,6 +617,16 @@ async def run_doctor(
                     "unknown-storage-location",
                     f"Local store contains '{entry.name}' but no such storage location is configured",
                     "Left over from a removed or renamed storage location; delete the directory, or re-add the storage location to the config.",
+                    path=entry,
+                )
+    
+    if config.machine_manifests_path.is_dir():
+        for entry in sorted(config.machine_manifests_path.iterdir(), key=lambda p: p.name):
+            if entry.is_dir() and entry.name not in config.storage_locations:
+                _add_finding(
+                    "unknown-storage-location",
+                    f"Checkout manifest cache '{entry}' matches no configured storage location",
+                    "Left over from a removed or renamed storage location; delete the directory.",
                     path=entry,
                 )
     
@@ -1510,6 +1521,64 @@ async def run_doctor(
             index_name=bm.index_name,
             storage_location=bm.storage_location,
         )
+    from boxyard._checkout_manifest import (
+        build_entries as _cm_build_entries,
+        cached_machine_names as _cm_cached_machine_names,
+        manifest_storage_locations as _cm_storage_locations,
+        own_cached_entries as _cm_own_cached_entries,
+        remote_manifest_path as _cm_remote_manifest_path,
+    )
+    
+    if config.machine_name is not None:
+        for _cm_sl in _cm_storage_locations(config):
+            if not (config.local_store_path / _cm_sl).is_dir():
+                continue  # nothing registered here for it, so nothing published
+            try:
+                _cm_live, _ = _cm_build_entries(config, _cm_sl)
+            except Exception as e:
+                # A box that cannot be loaded is `broken-registration`'s finding;
+                # say why this check could not run rather than crash doctor.
+                _add_finding(
+                    "checkout-manifest",
+                    f"Could not build this machine's checkout manifest for '{_cm_sl}': {e}",
+                    "Fix the findings of the other checks first, then re-run doctor.",
+                    storage_location=_cm_sl,
+                )
+                continue
+            _cm_published = _cm_own_cached_entries(config, _cm_sl)
+            _cm_live_payload = [e.model_dump(mode="json") for e in _cm_live]
+            if _cm_published != _cm_live_payload:
+                _cm_what = (
+                    "has not been published (or fetched) here"
+                    if _cm_published is None
+                    else "differs from this machine's checkouts"
+                )
+                _add_finding(
+                    "checkout-manifest",
+                    f"This machine's checkout manifest on '{_cm_sl}' {_cm_what}, so "
+                    f"other machines' `boxyard list` shows its old checkouts",
+                    "A publish after an include/exclude/rename failed, or no pass has "
+                    "run since. Run `boxyard sync-missing-meta`, which publishes it "
+                    "and prints the rclone error if it fails again.",
+                    storage_location=_cm_sl,
+                )
+            if config.known_machines is not None:
+                for _cm_machine in _cm_cached_machine_names(config, _cm_sl):
+                    if _cm_machine in config.known_machines:
+                        continue
+                    _cm_remote = _cm_remote_manifest_path(config, _cm_sl, _cm_machine)
+                    _add_finding(
+                        "checkout-manifest",
+                        f"Storage location '{_cm_sl}' holds a checkout manifest for "
+                        f"'{_cm_machine}', which is not in known_machines",
+                        f"`boxyard list` ignores it. If '{_cm_machine}' is retired, "
+                        f"delete it by hand: `rclone deletefile --config "
+                        f"'{config.rclone_config_path}' '{_cm_sl}:{_cm_remote}'`; the "
+                        f"next `sync-missing-meta` pass drops it from every cache. If "
+                        f"it is a real machine, add it to known_machines.",
+                        storage_location=_cm_sl,
+                        machine=_cm_machine,
+                    )
     from boxyard._enums import StorageFormat as _FpStorageFormat
     from boxyard._fingerprint import (
         filter_signature as _fp_filter_signature,

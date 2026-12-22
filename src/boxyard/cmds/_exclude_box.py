@@ -145,3 +145,6 @@ async def exclude_box(
         _sync_lock.release()
     
     print(f"Excluded box '{box_meta.name}'")
+    from boxyard._checkout_manifest import publish_after_command
+    
+    publish_after_command(config.config_path, box_meta.storage_location)

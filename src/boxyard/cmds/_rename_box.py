@@ -224,4 +224,8 @@ async def rename_box(
     
     finally:
         _sync_lock.release()
+    if scope in (RenameScope.LOCAL, RenameScope.BOTH):
+        from boxyard._checkout_manifest import publish_after_command
+    
+        publish_after_command(config.config_path, storage_location)
     return new_index_name

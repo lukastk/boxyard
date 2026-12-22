@@ -51,7 +51,9 @@ PyPI releases use `dev_scripts/publish-new` and the tag-triggered workflow;
   before removing the old copy. META/CONF remain plain. Package rclone default is
   restic, local default plain; Lukas's rig pins plain. Checkout placements are
   machine-local under `~/.boxyard/placements/`, **never synced in `boxmeta.toml`**;
-  `user_boxes_path` permanently names the `default` root.
+  `user_boxes_path` permanently names the `default` root. Other machines learn
+  checkouts only from `machines/<machine_name>.json` manifests, written solely by
+  the named machine; a failed publish warns and must never undo its command.
 - **Policies:** resolve each dimension: box `conf/sync.toml` > matching group
   policies > default. Conflicting group values raise `PolicyConflict`; no policies
   means always due, not silently skipped.

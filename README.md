@@ -114,6 +114,7 @@ Checks:
 | `interrupted-relocation` | A durable relocation transaction that needs `boxyard relocate -r BOX` recovery |
 | `orphaned-sync-backups` | Local `sync_backups/<ulid>/` directories that no incomplete sync record claims — usually a backup copy that was never cleaned up, but a `discard-local` keepsake is indistinguishable, so look before deleting |
 | `orphaned-remote-sync-backups` | The same, on the remote; skipped with `--no-remote` |
+| `checkout-manifest` | This machine's published checkout manifest is out of date (a publish failed and no pass has repaired it), or a manifest names a machine outside `known_machines` |
 
 Every finding comes with a one-line hint on how to fix it.
 
@@ -175,12 +176,23 @@ Storage locations are rclone remotes or local stores. Boxyard uses its own rclon
 ~/.boxyard/
     local_store/{remote}/    # Registration, boxmeta and per-box conf (not DATA)
     placements/{box_id}.json # Machine-local root preference/state/relocation
+    machine_manifests/{remote}/ # Every machine's checkout manifest, as last fetched
     sync_records/            # Per-box sync state
     locks/                   # File locks for concurrent operations
 
 ~/boxes/                     # DATA in the permanent "default" checkout root
 <other roots>/               # DATA selected independently per box
 ~/box-groups/                # Group symlinks target authoritative DATA paths
+```
+
+On each rclone storage location, under `store_path`:
+
+```
+boxes/{index_name}/          # boxmeta.toml, conf/ and DATA
+sync_records/{index_name}/   # Per-part sync records
+sync_backups/{ulid}/         # Files a sync overwrote, kept until it completes
+tombstones/{box_id}.json     # Boxes deleted from any machine
+machines/{machine_name}.json # Each machine's checkouts (see docs/checkout-roots.md)
 ```
 
 ## Development

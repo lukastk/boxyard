@@ -217,3 +217,6 @@ async def delete_box(
         refresh_boxyard_meta(config)
     finally:
         _sync_lock.release()
+    from boxyard._checkout_manifest import publish_after_command
+    
+    publish_after_command(config.config_path, storage_location)

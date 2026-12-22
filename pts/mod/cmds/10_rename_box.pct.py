@@ -288,6 +288,18 @@ try:
 finally:
     _sync_lock.release()
 
+# %% [markdown]
+# Publish this machine's checkout manifest: a local rename changes the index
+# name and path the manifest lists. A remote-only rename changes nothing here.
+# A failed publish only warns: the rename itself has succeeded.
+
+# %%
+#|export
+if scope in (RenameScope.LOCAL, RenameScope.BOTH):
+    from boxyard._checkout_manifest import publish_after_command
+
+    publish_after_command(config.config_path, storage_location)
+
 # %%
 # Verify the rename worked
 boxyard_meta = get_boxyard_meta(config)

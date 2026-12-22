@@ -61,7 +61,8 @@ async def sync_missing_boxmetas(
 
     Fetches boxmetas not registered here, adopts remote renames, drops stale
     duplicate names, and drops registrations of boxes deleted on another machine
-    when this machine has no files for them.
+    when this machine has no files for them. Then fetches every machine's
+    checkout manifest and re-publishes this machine's if it is out of date.
     """
     ...
 
@@ -422,6 +423,25 @@ for sl_name, sl_config in config.storage_locations.items():
 from boxyard._models import refresh_boxyard_meta
 
 refresh_boxyard_meta(config)
+
+# %% [markdown]
+# Fetch every machine's checkout manifest, and repair this machine's own.
+#
+# One `rclone sync` per storage location mirrors `machines/` into the local
+# cache that `boxyard list` reads. This machine's manifest is then re-published
+# only if it differs from the fetched copy, which covers a publish that failed
+# after a command and a manifest that was deleted or damaged on the remote. An
+# idle pass therefore costs one listing and no write. Failures warn and do not
+# fail the pass: catalog sync is this command's main job, and doctor's
+# `checkout-manifest` check reports a manifest that stays out of date.
+
+# %%
+#|export
+from boxyard._checkout_manifest import publish_checkout_manifests
+
+publish_checkout_manifests(
+    config, storage_locations, fetch=True, verbose=verbose
+)
 
 # %%
 #|func_return

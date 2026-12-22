@@ -219,6 +219,17 @@ elif _included_meta.write_owner != config.machine_name:
         f"`boxyard claim --steal -r '{box_index_name}'`."
     )
 
+# %% [markdown]
+# Publish this machine's checkout manifest, so other machines see the change
+# on their next read instead of after this machine's next pass. A failed
+# publish only warns: the command itself has succeeded.
+
+# %%
+#|export
+from boxyard._checkout_manifest import publish_after_command
+
+publish_after_command(config.config_path, box_meta.storage_location)
+
 # %%
 # Should now be included
 assert box_meta.check_included(config)

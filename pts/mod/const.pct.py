@@ -41,6 +41,7 @@ DEFAULT_USER_BOX_GROUPS_PATH = Path("~") / "box-groups"
 SYNC_RECORDS_REL_PATH = "sync_records"
 REMOTE_BOXES_REL_PATH = "boxes"
 REMOTE_BACKUP_REL_PATH = "sync_backups"
+REMOTE_MACHINES_REL_PATH = "machines"  # per-machine checkout manifests, see `_checkout_manifest`
 
 BOX_DATA_REL_PATH = "data"
 BOX_REMOTE_IDENTITY_SUFFIX = ".remote.json"

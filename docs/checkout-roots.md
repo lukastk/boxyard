@@ -160,6 +160,80 @@ catalog cache, config roots and local placement records and returns the same
 authoritative path. `which` resolves symlinks and searches every configured
 root.
 
+## Where other machines have a box
+
+Placement records never leave the machine, so each machine also publishes a
+checkout manifest to every rclone storage location it uses:
+
+```
+{store_path}/machines/{machine_name}.json
+```
+
+```json
+{
+  "schema_version": 1,
+  "machine_name": "laptop",
+  "published_at_utc": "2026-12-22T11:30:00Z",
+  "boxes": [
+    {
+      "box_id": "20261009_01z1ut",
+      "index_name": "20261009_01z1ut__example",
+      "checkout_root": "default",
+      "local_path": "/home/user/dev/20261009_01z1ut__example",
+      "state": "included",
+      "root_available": true
+    }
+  ]
+}
+```
+
+A manifest covers the boxes of its storage location. It lists every box whose
+placement is `included` or `relocating`, at its authoritative root, including
+boxes on a guarded root that is not mounted (`root_available: false`).
+Excluded boxes are left out, and so are boxes whose recorded checkout is
+missing or whose root is not configured; publishing prints a warning for
+those. Only the machine a manifest names writes it, so there is no merge and
+no write-ownership gate: a machine lists the boxes it has, whoever owns them.
+Checkouts are kept out of the shared `boxmeta.toml` because they change on
+every include, exclude, relocation and rename, from any machine, and each of
+those would otherwise be a concurrent META edit.
+
+**Publishing.** A machine publishes after `new`, `include`, `exclude`,
+`relocate` (once committed), `rename`, `delete` and `discard-local`, so other
+machines see the change on their next read without waiting for this machine's
+next pass. Every `sync-missing-meta` pass publishes again as a repair path. The
+snapshot is built and uploaded under one per-machine lock
+(`locks/checkout_manifest.lock`), so concurrent commands cannot leave an older
+snapshot on the remote, and it is uploaded only when its `boxes` differ from
+this machine's copy in the local cache, so an idle pass writes nothing. A
+failed publish never undoes the command: it prints a warning naming the
+storage location and the rclone error, `doctor` reports `checkout-manifest`,
+and the next pass repairs it. A machine with no `machine_name` publishes
+nothing.
+
+**Reading.** Each `sync-missing-meta` pass mirrors every storage location's
+`machines/` directory into `~/.boxyard/machine_manifests/{storage_location}/`
+with one `rclone sync`. That pass also re-publishes this machine's manifest if
+the fetched copy differs from its placements, which covers a lost or damaged
+remote copy. `boxyard list --output-format json` then adds two fields to every
+box:
+
+- `checked_out_on`: the sorted names of the machines that have it checked out.
+- `checkouts`: one entry per machine, sorted by machine, with `machine`,
+  `local_path`, `checkout_root`, `state` (`included` or `relocating`),
+  `root_available` and `published_at_utc`.
+
+This machine's own entry comes from its live placement records, never from
+the cache, so it reflects a change immediately; its `published_at_utc` is
+`null`. Other machines' entries are as fresh as their last publish and as the
+last pass here: treat them as where a machine had the box when it last
+published, not as proof the path exists now. Readers ignore manifests from
+machines outside `known_machines` (when it is set), entries whose box id is
+not in this machine's catalog, and manifests that do not parse (with a
+warning on stderr). To retire a machine's manifest, delete
+`machines/{machine_name}.json` on the remote by hand; the next pass drops it
+from every cache.
+
 ## Health checks
 
 `doctor` scans every available root and does not descend into an unavailable
@@ -168,3 +242,6 @@ placements, included-but-missing DATA, excluded-but-present DATA, duplicate
 physical copies, interrupted relocation, orphan placement records, and
 unregistered/malformed entries in every available root. An unavailable root
 and the boxes assigned to it remain visible in the catalog and status output.
+`checkout-manifest` reports when this machine's cached manifest differs from
+its placements (a publish failed and no pass has repaired it yet) and when a
+cached manifest names a machine outside `known_machines`.

@@ -371,6 +371,11 @@ class Config(const.StrictModel):
         return self.config_path.parent / "default.rclone_exclude"
 
     @property
+    def machine_manifests_path(self) -> Path:
+        """Local mirror of every storage location's `machines/` directory."""
+        return self.boxyard_data_path / "machine_manifests"
+
+    @property
     def remote_indexes_path(self) -> Path:
         """Path to cached remote index lookups (box_id -> remote index_name)."""
         return self.boxyard_data_path / "remote_indexes"

@@ -182,6 +182,9 @@ async def discard_local(
             )
     finally:
         _sync_lock.release()
+    from boxyard._checkout_manifest import publish_after_command
+    
+    publish_after_command(config.config_path, box_meta.storage_location)
     backups_path = config.local_sync_backups_path
     
     if verbose:

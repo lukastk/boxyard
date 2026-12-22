@@ -138,6 +138,14 @@ boxyard which --path /some/root/INDEX --json
 
 Status markers are `●` included, `○` excluded, `!` root unavailable, `×` recorded checkout missing, and `↔` interrupted relocation. An unavailable root never falls back to default and its boxes remain in the catalog.
 
+### Which machines have a box checked out
+
+`boxyard list --output-format json` gives every box `checked_out_on` (sorted machine names) and `checkouts` (per machine: `machine`, `local_path`, `checkout_root`, `state`, `root_available`, `published_at_utc`). This machine's entry is live and has `published_at_utc: null`; other machines' entries come from the checkout manifests (`{store_path}/machines/{machine_name}.json`) that the last `boxyard sync-missing-meta` fetched, so they are as fresh as that machine's last publish. Run `boxyard sync-missing-meta` first when freshness matters. Details: `docs/checkout-roots.md` in the boxyard repo.
+
+```bash
+boxyard list --output-format json | jq -r '.[] | select(.checked_out_on | index("mymain")) | .name'
+```
+
 ## Common discovery commands
 
 ```bash

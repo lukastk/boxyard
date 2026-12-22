@@ -40,7 +40,8 @@ async def sync_missing_boxmetas(
 
     Fetches boxmetas not registered here, adopts remote renames, drops stale
     duplicate names, and drops registrations of boxes deleted on another machine
-    when this machine has no files for them.
+    when this machine has no files for them. Then fetches every machine's
+    checkout manifest and re-publishes this machine's if it is out of date.
     """
     config = get_config(config_path)
     
@@ -346,4 +347,9 @@ async def sync_missing_boxmetas(
     from boxyard._models import refresh_boxyard_meta
     
     refresh_boxyard_meta(config)
+    from boxyard._checkout_manifest import publish_checkout_manifests
+    
+    publish_checkout_manifests(
+        config, storage_locations, fetch=True, verbose=verbose
+    )
     return missing_metas

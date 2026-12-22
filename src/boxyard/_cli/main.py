@@ -677,6 +677,8 @@ def cli_sync_missing_meta(
     Brings this machine's catalog of boxes in step with the remote storage locations.
 
     Fetches boxmetas not yet present locally, adopts renames, and drops the registration of a box that was deleted on another machine if this machine has no files for it. If it may still have files, the registration is kept and a warning is printed.
+
+    Also fetches every machine's checkout manifest (what `list --output-format json` reports as `checkouts`), and re-publishes this machine's if it is out of date.
     """
     import asyncio
     from ..cmds import sync_missing_boxmetas
@@ -2219,12 +2221,32 @@ def cli_list(
         Console().print(tree)
         return
 
-    def _list_record(box_meta):
-        record = box_meta.model_dump()
-        record.update(box_meta.get_checkout_status(config).as_dict())
-        return record
-
     if output_format == "json":
+        from .._checkout_manifest import live_checkout, read_other_checkouts
+
+        # Where each box is checked out across the fleet: other machines from
+        # the manifests the last `sync-missing-meta` fetched, this machine from
+        # its live placement records. Entries for ids not in this catalog never
+        # match a box below, so manifests naming deleted boxes drop out here.
+        _other_checkouts = read_other_checkouts(
+            config, warn=lambda message: typer.echo(f"WARNING: {message}", err=True)
+        )
+        _root_status_cache: dict = {}
+
+        def _list_record(box_meta):
+            record = box_meta.model_dump()
+            record.update(box_meta.get_checkout_status(config).as_dict())
+            checkouts = list(
+                _other_checkouts.get((box_meta.storage_location, box_meta.box_id), [])
+            )
+            own = live_checkout(config, box_meta, _root_status_cache)
+            if own is not None:
+                checkouts.append(own)
+            checkouts.sort(key=lambda c: c["machine"])
+            record["checkouts"] = checkouts
+            record["checked_out_on"] = sorted({c["machine"] for c in checkouts})
+            return record
+
         typer.echo(json.dumps([_list_record(rm) for rm in box_metas], indent=2))
     else:
         for box_meta in box_metas:

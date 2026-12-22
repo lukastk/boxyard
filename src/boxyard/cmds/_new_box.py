@@ -429,4 +429,7 @@ def new_box(
         # would then block until the timeout.
         if _global_lock.is_locked:
             _global_lock.release()
+    from boxyard._checkout_manifest import publish_after_command
+    
+    publish_after_command(config.config_path, box_meta.storage_location)
     return box_meta.index_name
